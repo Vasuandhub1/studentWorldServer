@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================
+// ENUMS
+// ==========================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  HEAD_OF_DEPARTMENT
+  FACULTY
+  STUDENT
+}
+
+enum OrgType {
+  SCHOOL
+  COLLEGE
+}
+
+enum TestType {
+  MCQ
+  CODING
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum SubmissionStatus {
+  PENDING
+  SUBMITTED
+  EVALUATED
+}
+
+enum ResultStatus {
+  PASS
+  FAIL
+  IN_REVIEW
+}
+
+// ==========================
+// MODELS
+// ==========================
+
+model Org {
+  id             String   @id @default(uuid())
+  name           String
+  city           String
+  country        String
+  registrationNo String
+  orgEmail       String
+  orgPhone       String
+  type           OrgType
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users           User[]
+  subjects        Subject[]
+  userPermissions UserPermission[]
+  facultySubjects FacultySubject[]
+  studentSubjects StudentSubject[]
+  tests           Test[]
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        UserRole
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users           User[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+  userPermissions UserPermission[]
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+}
+
+model UserPermission {
+  id           String @id @default(uuid())
+  userId       String
+  permissionId String
+  orgId        String
+
+  user       User       @relation(fields: [userId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+  org        Org        @relation(fields: [orgId], references: [id])
+}
+
+model User {
+  id         String    @id @default(uuid())
+  name       String
+  email      String    @unique
+  rollNo     String?
+  phoneNo    String?
+  profileUrl String?
+  password   String
+  isActive   Boolean   @default(true)
+  lastLogin  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  roleId String
+  orgId  String
+
+  role             Role             @relation(fields: [roleId], references: [id])
+  org              Org              @relation(fields: [orgId], references: [id])
+  userPermissions  UserPermission[]
+  facultySubjects  FacultySubject[]
+  studentSubjects  StudentSubject[]
+  createdTests     Test[]           @relation("CreatedTests")
+  createdQuestions Question[]       @relation("CreatedQuestions")
+  submissions      Submission[]
+  results          Result[]
+  activityLogs     ActivityLog[]
+}
+
+model Subject {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  description String?
+  orgId       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org             Org              @relation(fields: [orgId], references: [id])
+  tests           Test[]
+  facultySubjects FacultySubject[]
+  studentSubjects StudentSubject[]
+  Result          Result[]
+}
+
+model FacultySubject {
+  id         String   @id @default(uuid())
+  facultyId  String
+  subjectId  String
+  orgId      String
+  assignedAt DateTime @default(now())
+
+  faculty User    @relation(fields: [facultyId], references: [id])
+  subject Subject @relation(fields: [subjectId], references: [id])
+  org     Org     @relation(fields: [orgId], references: [id])
+}
+
+model StudentSubject {
+  id         String   @id @default(uuid())
+  studentId  String
+  subjectId  String
+  orgId      String
+  enrolledAt DateTime @default(now())
+
+  student User    @relation(fields: [studentId], references: [id])
+  subject Subject @relation(fields: [subjectId], references: [id])
+  org     Org     @relation(fields: [orgId], references: [id])
+}
+
+model Test {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  type        TestType
+  subjectId   String
+  createdBy   String
+  orgId       String
+  totalMarks  Int
+  duration    Int
+  startTime   DateTime
+  endTime     DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject     Subject      @relation(fields: [subjectId], references: [id])
+  creator     User         @relation("CreatedTests", fields: [createdBy], references: [id])
+  org         Org          @relation(fields: [orgId], references: [id])
+  questions   Question[]
+  submissions Submission[]
+  results     Result[]
+}
+
+model Question {
+  id          String     @id @default(uuid())
+  testId      String
+  type        TestType
+  title       String
+  description String?
+  difficulty  Difficulty
+  marks       Int
+  createdBy   String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  test          Test           @relation(fields: [testId], references: [id])
+  creator       User           @relation("CreatedQuestions", fields: [createdBy], references: [id])
+  mcqOptions    MCQOption[]
+  codingProblem CodingProblem?
+  questionTags  QuestionTag[]
+  submissions   Submission[]
+}
+
+model MCQOption {
+  id         String  @id @default(uuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+
+  question Question @relation(fields: [questionId], references: [id])
+}
+
+model CodingProblem {
+  id                String     @id @default(uuid())
+  questionId        String     @unique()
+  languageSupported String
+  inputFormat       String
+  outputFormat      String
+  sampleInput       String
+  sampleOutput      String
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  question          Question   @relation(fields: [questionId], references: [id])
+  testCases         TestCase[]
+}
+
+model TestCase {
+  id              String  @id @default(uuid())
+  codingProblemId String
+  input           String
+  expectedOutput  String
+  isHidden        Boolean @default(false)
+
+  codingProblem CodingProblem @relation(fields: [codingProblemId], references: [id])
+}
+
+model Submission {
+  id          String           @id @default(uuid())
+  testId      String
+  userId      String
+  questionId  String
+  type        TestType
+  answer      String?
+  language    String?
+  output      String?
+  score       Int?
+  status      SubmissionStatus
+  submittedAt DateTime         @default(now())
+
+  test     Test     @relation(fields: [testId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+}
+
+model Result {
+  id         String       @id @default(uuid())
+  testId     String
+  userId     String
+  subjectId  String
+  totalScore Int
+  status     ResultStatus
+  remarks    String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  test    Test    @relation(fields: [testId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+  subject Subject @relation(fields: [subjectId], references: [id])
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  questionTags QuestionTag[]
+}
+
+model QuestionTag {
+  id         String @id @default(uuid())
+  questionId String
+  tagId      String
+
+  question Question @relation(fields: [questionId], references: [id])
+  tag      Tag      @relation(fields: [tagId], references: [id])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  timestamp DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
